@@ -43,6 +43,7 @@ jobs:
         with:
           python-version: '3.12'
           cache: 'pip'
+          cache-dependency-path: 'requirements*.txt'
       - name: Install Ruff
         run: pip install -r requirements-dev.txt
       - name: Run Ruff high-risk checks
@@ -57,6 +58,7 @@ jobs:
         with:
           python-version: '3.12'
           cache: 'pip'
+          cache-dependency-path: 'requirements*.txt'
       - name: Install dependencies
         run: |
           pip install -r requirements-dev.txt
