@@ -1,0 +1,97 @@
+====================================================================
+  通用工程安全防线模板包（guardrails-starter）v1.1 使用说明
+====================================================================
+
+一、这份模板包是做什么的？
+--------------------------------------------------------------------
+这是一套可直接搬迁到任意新电脑、新账号、新项目的“防改坏安全底座”。
+不管是人还是 AI 写代码，都能靠它提前拦住低级错误、误删测试和密钥泄漏。
+核心包含 5 项能力：
+
+1. 变更分级与 AI 协作规则（AGENTS.md + docs/engineering/change-safety-principles.md）
+   把每次改动按风险分为 L0 / L1 / L2 / L3 四级，明确红线、先测试后改动、
+   小步提交、兼容性演进和回滚原则。绝大多数 AI 编程助手会自动读取 AGENTS.md。
+
+2. 本地推送自动安检门（.githooks/pre-push + scripts/guardrails/verify.*）
+   在执行 git push 之前自动检查本次改动：后端跑静态检查与核心红线测试，
+   前端跑 lint 检查，有问题当场拦截，避免把损坏的代码推上云端。
+
+3. 差异防线与密钥防泄漏（.gitignore + scripts/guardrails/check_diff.py）
+   自动检查本次改动有没有：
+   - 删减测试或新增 skip/only 跳过标记
+   - 误提交 .env、私钥证书、凭证 JSON 或硬编码明文密钥/Token
+   - 提交 scratch 临时目录或 .log 日志文件
+   - 在 ESLint 配置里新增 'off' 放宽规则
+   - 在迁移目录之外直接新增建表/改表 SQL
+
+4. 核心红线测试自动管理（pytest.ini + tests/redline_registry.py）
+   开启 --strict-markers 防拼写失误，通过注册表自动给核心测试打上 redline 标记，
+   平时推送时几秒内就能回归最关键的业务不变量。
+
+5. 云端自动体检模板（.github/workflows/ci.yml）+ 可选监控组件（optional_starters/）
+   自带 GitHub Actions 骨架（最小只读权限、PR 自动取消旧任务、Actions v7）。
+   如果新项目是 Python/FastAPI，还可以按需复制 optional_starters/ 中的
+   全链路 X-Request-Id 结构化脱敏日志、慢 SQL 监控和数据库连接泄漏观测器。
+
+
+二、核心文件速览
+--------------------------------------------------------------------
+- 使用说明.txt                                 本文件（纯文本说明，双击即可查看）
+- README.md                                    完整版说明文档
+- AI_SETUP_PROMPT.md                           给新电脑 AI Agent 直接阅读执行的自动接入指令
+- AGENTS.md                                    AI 代理协作工作规则
+- docs/engineering/change-safety-principles.md 变更分级与防回归详细原则
+- .gitignore / .gitattributes                  密钥忽略模板与 LF 换行符锁定
+- .githooks/pre-push                           本地推送安检门（纯 LF）
+- scripts/guardrails/                          差异检查脚本、钩子安装与按级验证脚本
+- tests/                                       红线注册表与模板自带自检测试
+- .github/workflows/ci.yml                     GitHub Actions CI 流水线骨架
+- optional_starters/                           可选 Python/FastAPI 观测与连接泄漏底座
+
+
+三、怎么使用？（3 种方式，任选其一）
+--------------------------------------------------------------------
+【方式 1：最省事，交给 AI 自动接入】
+1. 把 guardrails-starter 文件夹放到新电脑桌面（或复制到新项目文件夹旁边）。
+2. 用 AI 编程助手打开你的【目标新项目】。
+3. 直接对 AI 说一句：
+   “请阅读 guardrails-starter/AI_SETUP_PROMPT.md 并按步骤接入到当前项目。”
+AI 会自动探测技术栈、合并已有配置、适配目录与红线、激活本地钩子、
+跑通验证并在本地创建一次提交（默认不自动推送）。
+
+【方式 2：在 GitHub 上一键开新项目】
+1. 打开本模板包对应的 GitHub 公开模板仓库。
+2. 点击页面右上角的绿色按钮“Use this template” -> “Create a new repository”。
+3. 克隆新仓库到电脑后，按方式 3 的第 2、3 步激活钩子即可开始开发。
+
+【方式 3：手动 3 步接入现有项目】
+1. 复制所需文件到新项目根目录（如果项目已有 README.md / .gitignore / pytest.ini
+   等文件，请合并内容，不要直接覆盖）。
+2. 安装校验依赖（Python 项目）：
+   pip install -r requirements-dev.txt
+3. 激活本地 Git 推送钩子并跑一次自检：
+   - Windows（PowerShell）：
+     powershell -NoProfile -ExecutionPolicy Bypass -File scripts/guardrails/install_hooks.ps1
+     powershell -NoProfile -ExecutionPolicy Bypass -File scripts/guardrails/verify.ps1 -Level L1
+   - macOS / Linux：
+     bash scripts/guardrails/install_hooks.sh
+     bash scripts/guardrails/verify.sh --level L1
+
+提示：按新项目定制时，重点检查 5 处：AGENTS.md（红线）、check_diff.py（顶部目录配置）、
+pre-push / verify.*（语言命令）、tests/redline_registry.py（核心测试）、ci.yml（按需启用前端/PG）。
+
+
+四、重要提醒
+--------------------------------------------------------------------
+1. 放心放桌面复用：当 AI 读取的是桌面等项目外部路径时，AI_SETUP_PROMPT.md
+   已明确规定严禁删除或改动外部原模板包，只会清理项目内部的临时副本。
+2. 严禁夹带密钥与数据：给别人分享或推到公共仓库前，确保不要放进任何 .env、
+   私钥、凭证 JSON 或真实业务数据。
+3. 不要习惯性绕过安检门：避免使用 git push --no-verify 或 git commit --no-verify。
+4. 紧急合规豁免：确有特殊情况需要临时放行某条 error 规则时，在提交说明正文写明：
+   [guardrail-override: 清晰的原因]
+   规则会降级为 warning 并在 Git 历史中永久留痕。
+5. 跨平台换行符与编码：.githooks/pre-push 与 *.sh 必须保持 LF 换行；
+   install_hooks.ps1 与 verify.ps1 必须保持纯 ASCII（兼容 Windows PowerShell 5.1）。
+6. 本工具包面向任意语言项目均可改造复用，非 Python 项目把 ruff/pytest 替换为
+   对应语言的 lint 与测试命令即可。

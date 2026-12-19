@@ -1,0 +1,11 @@
+[run]
+omit =
+    tests/*
+    scripts/*
+    frontend/*
+    frontend_app/*
+    optional_starters/*
+    scratch/*
+    backup/*
+    temp_uploads/*
+    temp_exports/*

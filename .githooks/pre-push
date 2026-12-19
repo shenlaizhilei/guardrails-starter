@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ZERO_SHA="0000000000000000000000000000000000000000"
+EMPTY_TREE="4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+# Auto-detect frontend directory (override via FRONTEND_DIR env var)
+FRONTEND_DIR="${FRONTEND_DIR:-}"
+if [ -z "$FRONTEND_DIR" ]; then
+  for candidate in frontend frontend_app web; do
+    if [ -d "$candidate" ] && [ -f "$candidate/package.json" ]; then
+      FRONTEND_DIR="$candidate"
+      break
+    fi
+  done
+fi
+
+PYTHON_BIN="${PYTHON_BIN:-python}"
+if ! command -v "$PYTHON_BIN" >/dev/null 2>&1; then
+  PYTHON_BIN="python3"
+fi
+
+run_py=0
+run_fe=0
+checked_any=0
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -z "${local_ref:-}" ] && continue
+  # Skip branch deletion pushes
+  if [ "$local_sha" = "$ZERO_SHA" ]; then
+    continue
+  fi
+  # Skip pure tag pushes
+  case "$local_ref" in
+    refs/tags/*) continue ;;
+  esac
+
+  checked_any=1
+  if [ "$remote_sha" = "$ZERO_SHA" ]; then
+    base_sha="$(git merge-base "$local_sha" origin/main 2>/dev/null || git merge-base "$local_sha" origin/master 2>/dev/null || git rev-parse "${local_sha}~1" 2>/dev/null || echo "$EMPTY_TREE")"
+  else
+    base_sha="$remote_sha"
+  fi
+
+  echo "[pre-push] Checking diff guardrails (${base_sha:0:8}..${local_sha:0:8})..."
+  "$PYTHON_BIN" scripts/guardrails/check_diff.py --base "$base_sha" --head "$local_sha"
+
+  changed_files="$(git diff --name-only "$base_sha".."$local_sha" 2>/dev/null || true)"
+  while IFS= read -r changed_path; do
+    [ -z "$changed_path" ] && continue
+    case "$changed_path" in
+      frontend/*|frontend_app/*|web/*)
+        if [ -n "$FRONTEND_DIR" ] && [ "${changed_path#"$FRONTEND_DIR"/}" != "$changed_path" ]; then
+          run_fe=1
+        fi
+        ;;
+      *.py)
+        run_py=1
+        ;;
+    esac
+  done <<< "$changed_files"
+done
+
+if [ "$checked_any" -eq 0 ]; then
+  exit 0
+fi
+
+if [ "$run_py" -eq 1 ]; then
+  echo "[pre-push] Python changes detected: running ruff + redline tests..."
+  if ! command -v ruff >/dev/null 2>&1; then
+    echo "[pre-push] ERROR: 'ruff' not found. Run: pip install -r requirements-dev.txt" >&2
+    exit 1
+  fi
+  ruff check .
+  set +e
+  "$PYTHON_BIN" -m pytest -m "redline and not integration" -q
+  pytest_rc=$?
+  set -e
+  if [ "$pytest_rc" -eq 5 ]; then
+    echo "[pre-push] Note: no tests matched marker 'redline and not integration' (exit 5); continuing."
+  elif [ "$pytest_rc" -ne 0 ]; then
+    exit "$pytest_rc"
+  fi
+fi
+
+if [ "$run_fe" -eq 1 ] && [ -n "$FRONTEND_DIR" ]; then
+  echo "[pre-push] Frontend changes detected in '${FRONTEND_DIR}': running lint..."
+  npm --prefix "$FRONTEND_DIR" run lint
+  if [ -f "$FRONTEND_DIR/tests/no_undef_guard.test.mjs" ]; then
+    node --test "$FRONTEND_DIR/tests/no_undef_guard.test.mjs"
+  fi
+fi
+
+echo "[pre-push] All guardrail checks passed."

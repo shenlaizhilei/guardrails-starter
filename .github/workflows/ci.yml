@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  diff-guardrails:
+    name: Diff Guardrails Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Check diff guardrails
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE_REF="origin/${{ github.base_ref }}"
+          else
+            BASE_REF="${{ github.event.before }}"
+          fi
+          python scripts/guardrails/check_diff.py --base "$BASE_REF" --head HEAD
+
+  backend-static:
+    name: Backend Static Check (Ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+      - name: Install Ruff
+        run: pip install -r requirements-dev.txt
+      - name: Run Ruff high-risk checks
+        run: ruff check .
+
+  backend-tests:
+    name: Backend Unit & Redline Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+      - name: Install dependencies
+        run: |
+          pip install -r requirements-dev.txt
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+      - name: Run unit test suite
+        run: pytest -m "not integration" -q --cov=. --cov-report=term-missing:skip-covered --cov-report=xml
+      - name: Run redline test summary
+        run: pytest -m "redline and not integration" -q
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-coverage
+          path: coverage.xml
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # ---------------- 按需取消注释：前端检查 ----------------
+  # frontend-checks:
+  #   name: Frontend Lint & Build
+  #   runs-on: ubuntu-latest
+  #   env:
+  #     FRONTEND_DIR: frontend   # 改为你的前端目录名
+  #   steps:
+  #     - uses: actions/checkout@v7
+  #     - uses: actions/setup-node@v7
+  #       with:
+  #         node-version: '20'
+  #         cache: 'npm'
+  #         cache-dependency-path: ${{ env.FRONTEND_DIR }}/package-lock.json
+  #     - run: npm --prefix "$FRONTEND_DIR" ci
+  #     - run: npm --prefix "$FRONTEND_DIR" run lint
+  #     - run: npm --prefix "$FRONTEND_DIR" run build
+
+  # ---------------- 按需取消注释：PostgreSQL 集成测试 ----------------
+  # postgres-integration:
+  #   name: PostgreSQL Integration Tests
+  #   runs-on: ubuntu-latest
+  #   services:
+  #     postgres:
+  #       image: pgvector/pgvector:pg16
+  #       env:
+  #         POSTGRES_USER: postgres
+  #         POSTGRES_PASSWORD: postgres
+  #         POSTGRES_DB: app_test
+  #       ports:
+  #         - 5432:5432
+  #       options: >-
+  #         --health-cmd "pg_isready -U postgres -d app_test"
+  #         --health-interval 5s
+  #         --health-timeout 5s
+  #         --health-retries 10
+  #   steps:
+  #     - uses: actions/checkout@v7
+  #     - uses: actions/setup-python@v7
+  #       with:
+  #         python-version: '3.12'
+  #         cache: 'pip'
+  #     - run: |
+  #         pip install -r requirements-dev.txt
+  #         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+  #     - name: Run integration tests
+  #       env:
+  #         TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/app_test
+  #       run: pytest -m integration -v

@@ -1,0 +1,56 @@
+# ==================== 密钥与敏感凭证（严禁提交） ====================
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.sample
+!.env.template
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+*credentials*.json
+service-account*.json
+*.secret
+*.secret.enc
+
+# ==================== 日志、临时文件与本地数据库 ====================
+*.log
+*.db
+*.db-journal
+*.sqlite3
+*.sqlite3-journal
+scratch/
+temp_uploads/
+temp_exports/
+
+# ==================== Python ====================
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# ==================== Node / 前端 ====================
+node_modules/
+dist-ssr/
+*.local
+
+# ==================== IDE / 系统 ====================
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
