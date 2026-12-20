@@ -64,16 +64,11 @@ jobs:
           pip install -r requirements-dev.txt
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
       - name: Run unit test suite
-        run: pytest -m "not integration" -q --cov=. --cov-report=term-missing:skip-covered --cov-report=xml
+        run: pytest -m "not integration" -q
       - name: Run redline test summary
         run: pytest -m "redline and not integration" -q
-      - name: Upload coverage artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: backend-coverage
-          path: coverage.xml
-          retention-days: 14
-          if-no-files-found: ignore
+      # 按需统计覆盖率（会增加约 30%-100% 单测耗时；为节约私有仓库 Actions 时长默认关闭）：
+      # 本地执行：pytest -m "not integration" -q --cov=. --cov-report=term-missing:skip-covered
 
   # ---------------- 按需取消注释：前端检查 ----------------
   # frontend-checks:
