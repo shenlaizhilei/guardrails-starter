@@ -33,7 +33,7 @@
 3. **按目标项目适配配置**
    - **`scripts/guardrails/check_diff.py`**：按实际目录更新顶部的 `FRONTEND_DIRS`、`SKIP_NON_BACKEND_TOP_DIRS`、`DB_LAYER_FILES`、`DB_LAYER_PREFIXES`、`MIGRATIONS_PREFIXES`、`TEMP_DIR_NAMES`、`MONEY_DOMAIN_TOKENS`。
    - **`.githooks/pre-push` 与 `scripts/guardrails/verify.*`**：若目标项目非 Python（如 TypeScript / Go / Java），将 `ruff`/`pytest` 替换为对应语言的 linter 与 test runner，保留同样的分层门禁与退出码语义。
-   - **`.github/workflows/ci.yml`**：保留 `diff-guardrails` + 静态检查 + 单元测试/红线汇总；若项目有前端或 PostgreSQL，按需启用文件底部的对应模板 job。
+   - **`.github/workflows/ci.yml`**：保留合并后的 `static-and-guardrails`（静态检查 + 差异防线）与单元测试/红线汇总；保持 `cancel-in-progress` 仅对 `pull_request` 生效；若项目有前端、PostgreSQL 或多倍计费平台（Windows/macOS）专项测试，按文件底部注释模板启用或拆分为独立 `paths` 触发 workflow。
 
 4. **定制核心红线**
    - 将 `AGENTS.md` 和 `docs/engineering/change-safety-principles.md` 中的占位红线替换为目标项目的真实核心不变量。

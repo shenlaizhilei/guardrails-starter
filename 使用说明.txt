@@ -1,5 +1,5 @@
 ====================================================================
-  通用工程安全防线模板包（guardrails-starter）v1.1 使用说明
+  通用工程安全防线模板包（guardrails-starter）v1.2 使用说明
 ====================================================================
 
 一、这份模板包是做什么的？
@@ -29,9 +29,10 @@
    平时推送时几秒内就能回归最关键的业务不变量。
 
 5. 云端自动体检模板（.github/workflows/ci.yml）+ 可选监控组件（optional_starters/）
-   自带 GitHub Actions 骨架（最小只读权限、PR 自动取消旧任务、Actions v7）。
-   如果新项目是 Python/FastAPI，还可以按需复制 optional_starters/ 中的
-   全链路 X-Request-Id 结构化脱敏日志、慢 SQL 监控和数据库连接泄漏观测器。
+   自带 GitHub Actions 省时长骨架（最小只读权限、PR 自动取消旧任务、直推主分支不漏检、
+   纯文档变更 paths-ignore 跳过、静态检查与差异防线合并、Actions v7，并附重型/多倍计费
+   平台独立 workflow 拆分模板）。如果新项目是 Python/FastAPI，还可以按需复制
+   optional_starters/ 中的全链路 X-Request-Id 结构化脱敏日志、慢 SQL 监控和数据库连接泄漏观测器。
 
 
 二、核心文件速览

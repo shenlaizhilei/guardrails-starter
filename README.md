@@ -1,6 +1,6 @@
 # 通用工程安全防线模板包（`guardrails-starter`）
 
-> 模板版本：**v1.1（2026-12-20）**
+> 模板版本：**v1.2（2026-12-22）**
 
 > **给 AI Agent 的直接指令**：如果你是 AI 编程助手，且用户让你阅读本目录/本文件，请直接打开并严格按照 [AI_SETUP_PROMPT.md](./AI_SETUP_PROMPT.md) 执行——自动将这套安全防线体系完整接入并适配到当前项目（合并配置、激活本地 Git 钩子、按需启用 CI、仅在位于项目内部时清理临时副本、**绝不删除桌面等项目外的原模板包**，并跑通全部验证与本地提交）。
 
@@ -42,7 +42,7 @@ guardrails-starter/
 │   └── test_guardrails_check_diff.py          # check_diff.py 规则单元测试
 ├── .github/
 │   └── workflows/
-│       └── ci.yml                             # GitHub Actions 骨架（含可按需取消注释的前端/PG 模板）
+│       └── ci.yml                             # GitHub Actions 骨架（合并静态+防线省时长、paths-ignore、按需前端/PG/高倍平台拆分模板）
 └── optional_starters/                         # 可选 Python/FastAPI 解耦底座（按需拷贝）
     ├── README.md
     ├── leak_guard.py                          # 连接借出/超时未归还观测器（纯标准库）
