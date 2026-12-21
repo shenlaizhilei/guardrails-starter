@@ -9,7 +9,7 @@
   - secret-file: 提交 .env / 私钥 / 凭证等敏感文件
   - hardcoded-secret: 新增高置信度明文密钥（私钥头 / Token / API Key）
   - relaxed-eslint: 在 eslint 配置中新增 'off' 放宽规则
-  - ddl-outside-migrations: 在迁移目录外新增 ALTER/CREATE TABLE
+  - ddl-outside-migrations: 在迁移目录外新增 ALTER/CREATE/DROP/TRUNCATE TABLE
 - warning:
   - added-print: 后端新增 print()
   - added-raw-db-conn: 数据访问层外新增裸 get_connection() / .cursor()（自动排除 tx.cursor / uow.cursor）
@@ -57,6 +57,9 @@ SKIP_PATTERNS = (
     "test.skip(",
     "test.only(",
     "test.fixme(",
+    "it.skip(",
+    "it.only(",
+    "it.fixme(",
     "describe.skip(",
     "describe.only(",
 )
@@ -64,21 +67,25 @@ RELAX_ESLINT_RE = re.compile(r"(?::\s*|\[\s*)['\"]off['\"]")
 PRINT_RE = re.compile(r"\bprint\s*\(")
 RAW_CONN_RE = re.compile(r"(?:\bget_connection\s*\(|(?<!\btx)(?<!\buow)\.cursor\s*\()")
 RAW_SAVEPOINT_RE = re.compile(r"\bSAVEPOINT\s+[A-Za-z_{]", re.IGNORECASE)
-DDL_TABLE_RE = re.compile(r"\b(?:ALTER|CREATE)\s+TABLE\b", re.IGNORECASE)
+DDL_TABLE_RE = re.compile(r"\b(?:ALTER|CREATE|DROP|TRUNCATE)\s+TABLE\b", re.IGNORECASE)
 FLOAT_RE = re.compile(r"\bfloat\s*\(")
 
 _SAFE_ENV_SUFFIXES = (".example", ".sample", ".template")
-_SECRET_FILE_EXTS = (".pem", ".key", ".p12", ".pfx", ".secret", ".secret.enc")
+_SECRET_FILE_EXTS = (".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".secret", ".secret.enc")
 _SECRET_EXACT_NAMES = frozenset({"id_rsa", "id_ed25519"})
 SECRET_VALUE_RE = re.compile(
     r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----"
     r"|\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}\b"
     r"|\bgithub_pat_[A-Za-z0-9_]{40,}\b"
+    r"|\bglpat-[A-Za-z0-9_-]{20,}\b"
+    r"|\bnpm_[A-Za-z0-9]{36}\b"
     r"|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"
     r"|\bsk-(?:proj-|ant-|[A-Za-z0-9]{20,})[A-Za-z0-9_-]{16,}\b"
     r"|\bxox[baprs]-[0-9A-Za-z-]{20,}\b"
     r"|\bAIza[0-9A-Za-z_-]{35}\b"
 )
+_BINARY_FILES_RE = re.compile(r"^Binary files (.+) and (.+) differ$")
+_JS_TEST_FILE_RE = re.compile(r"\.(?:test|spec)\.(?:[cm]?js|jsx|[cm]?ts|tsx)$", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -104,10 +111,45 @@ class CheckResult:
         return [f for f in self.findings if f.level == "warning"]
 
 
+_SIMPLE_GIT_ESCAPES = {
+    "a": 0x07,
+    "b": 0x08,
+    "t": 0x09,
+    "n": 0x0A,
+    "v": 0x0B,
+    "f": 0x0C,
+    "r": 0x0D,
+    '"': 0x22,
+    "\\": 0x5C,
+}
+
+
+def _unescape_git_quoted_path(raw: str) -> str:
+    """解码 Git C-风格双引号转义路径（含 \\ooo 八进制 UTF-8 字节序列）。"""
+    out = bytearray()
+    i = 0
+    n = len(raw)
+    while i < n:
+        ch = raw[i]
+        if ch == "\\" and i + 1 < n:
+            nxt = raw[i + 1]
+            if i + 3 < n and all(c in "01234567" for c in raw[i + 1 : i + 4]):
+                out.append(int(raw[i + 1 : i + 4], 8))
+                i += 4
+                continue
+            if nxt in _SIMPLE_GIT_ESCAPES:
+                out.append(_SIMPLE_GIT_ESCAPES[nxt])
+                i += 2
+                continue
+        out.extend(ch.encode("utf-8"))
+        i += 1
+    return out.decode("utf-8", errors="replace")
+
+
 def _normalize_path(raw: str) -> str:
     p = raw.strip()
-    if p.startswith('"') and p.endswith('"'):
-        p = p[1:-1]
+    if len(p) >= 2 and p.startswith('"') and p.endswith('"'):
+        p = _unescape_git_quoted_path(p[1:-1])
     if p.startswith("a/") or p.startswith("b/"):
         p = p[2:]
     return p.replace("\\", "/")
@@ -129,7 +171,9 @@ def _is_test_count_target(path: str) -> bool:
         return False
     if path.startswith("tests/") and path.endswith(".py"):
         return True
-    if any(path.startswith(f"{fe}/e2e/") for fe in FRONTEND_DIRS) and path.endswith((".js", ".mjs", ".ts")):
+    if any(path.startswith(f"{fe}/") for fe in FRONTEND_DIRS) and _JS_TEST_FILE_RE.search(path):
+        return True
+    if path.startswith("tests/") and _JS_TEST_FILE_RE.search(path):
         return True
     return False
 
@@ -138,12 +182,16 @@ def _is_skip_check_target(path: str) -> bool:
     if path == "tests/test_guardrails_check_diff.py":
         return False
     prefixes = ("tests/",) + tuple(f"{fe}/e2e/" for fe in FRONTEND_DIRS) + tuple(f"{fe}/tests/" for fe in FRONTEND_DIRS)
-    return path.startswith(prefixes)
+    if path.startswith(prefixes):
+        return True
+    if any(path.startswith(f"{fe}/") for fe in FRONTEND_DIRS) and _JS_TEST_FILE_RE.search(path):
+        return True
+    return False
 
 
 def _is_eslint_config(path: str) -> bool:
-    name = PurePosixPath(path).name
-    return name.startswith("eslint.config.")
+    name = PurePosixPath(path).name.lower()
+    return name.startswith("eslint.config.") or name.startswith(".eslintrc")
 
 
 def _is_temp_or_scratch(path: str) -> bool:
@@ -273,10 +321,22 @@ def analyze_diff(diff_text: str, commit_messages: str = "") -> CheckResult:
             in_hunk = False
             continue
 
-        if raw_line.startswith("rename to "):
-            target = _normalize_path(raw_line[len("rename to "):])
+        if raw_line.startswith("rename to ") or raw_line.startswith("copy to "):
+            prefix = "rename to " if raw_line.startswith("rename to ") else "copy to "
+            target = _normalize_path(raw_line[len(prefix):])
             current_file = target
             _record_temp_if_needed(target)
+            continue
+
+        if raw_line.startswith("Binary files "):
+            bm = _BINARY_FILES_RE.match(raw_line)
+            if bm:
+                raw_new = bm.group(2).strip()
+                if raw_new != "/dev/null":
+                    target = _normalize_path(raw_new)
+                    current_file = target
+                    _record_temp_if_needed(target)
+            in_hunk = False
             continue
 
         if raw_line.startswith("new file mode ") and current_file:
@@ -382,7 +442,7 @@ def analyze_diff(diff_text: str, commit_messages: str = "") -> CheckResult:
                                     rule="ddl-outside-migrations",
                                     file=current_file,
                                     line=new_line,
-                                    message="禁止在迁移目录外新增 ALTER/CREATE TABLE；请新增版本化迁移脚本",
+                                    message="禁止在迁移目录外新增 ALTER/CREATE/DROP/TRUNCATE TABLE；请新增版本化迁移脚本",
                                 )
                             )
                         if _is_money_service(current_file) and FLOAT_RE.search(content):
@@ -441,7 +501,7 @@ def analyze_diff(diff_text: str, commit_messages: str = "") -> CheckResult:
 
 def _run_git(args: list[str], cwd: Path | None = None) -> tuple[int, str]:
     proc = subprocess.run(
-        ["git", *args],
+        ["git", "-c", "core.quotepath=false", *args],
         cwd=str(cwd) if cwd else None,
         capture_output=True,
         text=True,
@@ -486,20 +546,30 @@ def _collect_git_diff_and_messages(
 
     head_sha = _rev_parse(head, cwd=cwd)
     if not head_sha:
-        _, diff_out = _run_git(["diff", "--unified=0"], cwd=cwd)
-        return diff_out, "", "WORKING"
+        _, diff_unstaged = _run_git(["diff", "--unified=0"], cwd=cwd)
+        _, diff_staged = _run_git(["diff", "--cached", "--unified=0"], cwd=cwd)
+        combined = "\n".join(part for part in (diff_unstaged, diff_staged) if part)
+        return combined, "", "WORKING"
 
     base_sha = _resolve_base_ref(base, head_sha, cwd=cwd)
-    if base_sha == head_sha:
+    effective_base = base_sha
+    if base_sha != EMPTY_TREE_SHA:
+        mb_rc, mb_out = _run_git(["merge-base", base_sha, head_sha], cwd=cwd)
+        if mb_rc == 0 and mb_out.strip():
+            effective_base = mb_out.strip()
+
+    if effective_base == head_sha:
+        if base and not ZERO_SHA_RE.match(base.strip()):
+            return "", "", f"{effective_base[:8]}..{head_sha[:8]}"
         _, diff_out = _run_git(["diff", "--unified=0", "HEAD"], cwd=cwd)
         return diff_out, "", "HEAD..WORKING"
 
-    _, diff_out = _run_git(["diff", "--unified=0", f"{base_sha}..{head_sha}"], cwd=cwd)
-    if base_sha == EMPTY_TREE_SHA:
+    _, diff_out = _run_git(["diff", "--unified=0", f"{effective_base}..{head_sha}"], cwd=cwd)
+    if effective_base == EMPTY_TREE_SHA:
         _, msg_out = _run_git(["log", "--format=%B", head_sha], cwd=cwd)
     else:
-        _, msg_out = _run_git(["log", "--format=%B", f"{base_sha}..{head_sha}"], cwd=cwd)
-    return diff_out, msg_out, f"{base_sha[:8]}..{head_sha[:8]}"
+        _, msg_out = _run_git(["log", "--format=%B", f"{effective_base}..{head_sha}"], cwd=cwd)
+    return diff_out, msg_out, f"{effective_base[:8]}..{head_sha[:8]}"
 
 
 def format_report(result: CheckResult, scope_label: str) -> str:

@@ -1,4 +1,4 @@
-target-version = "py312"
+target-version = "py311"
 exclude = [
     ".git",
     "__pycache__",
@@ -7,7 +7,6 @@ exclude = [
     "frontend",
     "frontend_app",
     "node_modules",
-    "optional_starters",
     "scratch",
     "temp_exports",
     "temp_uploads",

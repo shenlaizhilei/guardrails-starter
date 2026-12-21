@@ -26,6 +26,16 @@ esac
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
+# Auto-activate repo-local virtualenv if none is active
+if [ -z "${VIRTUAL_ENV:-}" ]; then
+  for venv_bin in "$REPO_ROOT/.venv/Scripts" "$REPO_ROOT/.venv/bin" "$REPO_ROOT/venv/Scripts" "$REPO_ROOT/venv/bin"; do
+    if [ -d "$venv_bin" ]; then
+      export PATH="${venv_bin}:${PATH}"
+      break
+    fi
+  done
+fi
+
 PYTHON_BIN="${PYTHON_BIN:-python}"
 if ! command -v "$PYTHON_BIN" >/dev/null 2>&1; then
   PYTHON_BIN="python3"

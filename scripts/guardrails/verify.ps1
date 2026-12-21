@@ -10,7 +10,18 @@ param(
 
 $ErrorActionPreference = 'Continue'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$origPath = $env:PATH
 Push-Location $repoRoot
+
+if ([string]::IsNullOrWhiteSpace($env:VIRTUAL_ENV)) {
+    foreach ($venvDir in @('.venv\Scripts', 'venv\Scripts')) {
+        $candidate = Join-Path $repoRoot $venvDir
+        if (Test-Path $candidate) {
+            $env:PATH = "$candidate;$env:PATH"
+            break
+        }
+    }
+}
 
 $results = New-Object System.Collections.Generic.List[object]
 
@@ -180,15 +191,17 @@ try {
         }
     }
 
-    Write-Host ""
-    Write-Host ("=== Guardrails Summary (Level: {0}) ===" -f $Level) -ForegroundColor Green
-    $results | Format-Table -AutoSize | Out-String | Write-Host
-
     $failed = @($results | Where-Object { $_.Status -eq 'FAIL' })
+    Write-Host ""
     if ($failed.Count -gt 0) {
+        Write-Host ("=== Guardrails Summary (Level: {0}): FAIL ===" -f $Level) -ForegroundColor Red
+        $results | Format-Table -AutoSize | Out-String | Write-Host
         exit 1
     }
+    Write-Host ("=== Guardrails Summary (Level: {0}): PASS ===" -f $Level) -ForegroundColor Green
+    $results | Format-Table -AutoSize | Out-String | Write-Host
     exit 0
 } finally {
+    $env:PATH = $origPath
     Pop-Location
 }

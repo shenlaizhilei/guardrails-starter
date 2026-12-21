@@ -244,3 +244,96 @@ def test_hardcoded_secret_detected_and_overrideable():
     res_override = _MOD.analyze_diff(diff, commit_messages="[guardrail-override: fake test key]")
     assert res_override.errors == []
     assert len([f for f in res_override.warnings if f.rule == "hardcoded-secret"]) == 3
+
+
+def test_quoted_utf8_path_binary_secret_and_extended_rules():
+    # Git C-八进制转义中文路径：credentials_测试.json
+    escaped_name = r'"b/credentials_\346\265\213\350\257\225.json"'
+    fake_npm = "npm_" + "a" * 36
+    fake_gl = "glpat-" + "b" * 22
+    diff = (
+        f"diff --git a/x.json {escaped_name}\n"
+        "new file mode 100644\n"
+        "--- /dev/null\n"
+        f"+++ {escaped_name}\n"
+        "@@ -0,0 +1 @@\n"
+        "+{}\n"
+        "diff --git a/certs/prod.p12 b/certs/prod.p12\n"
+        "new file mode 100644\n"
+        "Binary files /dev/null and b/certs/prod.p12 differ\n"
+        "diff --git a/.eslintrc.json b/.eslintrc.json\n"
+        "--- a/.eslintrc.json\n"
+        "+++ b/.eslintrc.json\n"
+        "@@ -1,0 +2 @@\n"
+        '+    "no-unused-vars": "off"\n'
+        "diff --git a/frontend/src/Button.test.tsx b/frontend/src/Button.test.tsx\n"
+        "--- a/frontend/src/Button.test.tsx\n"
+        "+++ b/frontend/src/Button.test.tsx\n"
+        "@@ -1,0 +2 @@\n"
+        "+it.only('focus', () => {});\n"
+        "diff --git a/services/cleanup.py b/services/cleanup.py\n"
+        "--- a/services/cleanup.py\n"
+        "+++ b/services/cleanup.py\n"
+        "@@ -1,0 +2 @@\n"
+        '+    cur.execute("DROP TABLE old_orders")\n'
+        "diff --git a/app/tokens.py b/app/tokens.py\n"
+        "--- a/app/tokens.py\n"
+        "+++ b/app/tokens.py\n"
+        "@@ -1,0 +2,2 @@\n"
+        f'+NPM = "{fake_npm}"\n'
+        f'+GL = "{fake_gl}"\n'
+    )
+    res = _MOD.analyze_diff(diff)
+    assert [(f.rule, f.file) for f in res.errors] == [
+        ("secret-file", "credentials_测试.json"),
+        ("secret-file", "certs/prod.p12"),
+        ("relaxed-eslint", ".eslintrc.json"),
+        ("added-test-skip", "frontend/src/Button.test.tsx"),
+        ("ddl-outside-migrations", "services/cleanup.py"),
+        ("hardcoded-secret", "app/tokens.py"),
+        ("hardcoded-secret", "app/tokens.py"),
+    ]
+
+
+def test_merge_base_prevents_false_deleted_tests_on_behind_branch(tmp_path):
+    import subprocess
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def _git(*args):
+        subprocess.run(
+            ["git", *args],
+            cwd=str(repo),
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+
+    _git("init", "-b", "main")
+    _git("config", "user.name", "Tester")
+    _git("config", "user.email", "tester@example.com")
+    tests_dir = repo / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_a.py").write_text("def test_base():\n    assert True\n", encoding="utf-8")
+    _git("add", ".")
+    _git("commit", "-m", "base")
+
+    # 从 base 切出 feature，仅新增一个业务文件
+    _git("checkout", "-b", "feature")
+    (repo / "app.py").write_text("VALUE = 1\n", encoding="utf-8")
+    _git("add", ".")
+    _git("commit", "-m", "feat")
+
+    # main 前进并新增了一批测试（feature 分支落后于 main）
+    _git("checkout", "main")
+    (tests_dir / "test_b.py").write_text("def test_newer_on_main():\n    assert True\n", encoding="utf-8")
+    _git("add", ".")
+    _git("commit", "-m", "main adds test")
+
+    diff_text, msg_text, _ = _MOD._collect_git_diff_and_messages(
+        base="main", head="feature", working=False, cwd=repo
+    )
+    res = _MOD.analyze_diff(diff_text, commit_messages=msg_text)
+    assert res.errors == []

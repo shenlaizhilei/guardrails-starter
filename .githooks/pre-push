@@ -4,6 +4,19 @@ set -euo pipefail
 ZERO_SHA="0000000000000000000000000000000000000000"
 EMPTY_TREE="4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+# Auto-activate repo-local virtualenv for GUI Git clients (VS Code / GitHub Desktop)
+if [ -z "${VIRTUAL_ENV:-}" ]; then
+  for venv_bin in "$REPO_ROOT/.venv/Scripts" "$REPO_ROOT/.venv/bin" "$REPO_ROOT/venv/Scripts" "$REPO_ROOT/venv/bin"; do
+    if [ -d "$venv_bin" ]; then
+      export PATH="${venv_bin}:${PATH}"
+      break
+    fi
+  done
+fi
+
 # Auto-detect frontend directory (override via FRONTEND_DIR env var)
 FRONTEND_DIR="${FRONTEND_DIR:-}"
 if [ -z "$FRONTEND_DIR" ]; then

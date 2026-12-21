@@ -37,7 +37,21 @@ current_user: contextvars.ContextVar[str | None] = contextvars.ContextVar(
 REQUEST_ID_HEADER = "X-Request-Id"
 _SAFE_REQ_ID_RE = re.compile(r"^[A-Za-z0-9._-]{4,64}$")
 _WS_RE = re.compile(r"\s+")
-_SENSITIVE_KEY_TOKENS = ("password", "token", "secret", "authorization", "api_key")
+_SENSITIVE_KEY_TOKENS = (
+    "password",
+    "passwd",
+    "token",
+    "secret",
+    "authorization",
+    "api_key",
+    "apikey",
+    "cookie",
+    "credential",
+    "private_key",
+)
+_STANDARD_LOG_RECORD_ATTRS: frozenset[str] = frozenset(
+    logging.LogRecord("", 0, "", 0, "", (), None).__dict__.keys()
+) | frozenset({"message", "asctime", "obs_extra", "request_id", "tenant", "user"})
 _EXTRA_SAFE_KEYS = frozenset(
     {
         "event",
@@ -116,6 +130,11 @@ class JsonLogFormatter(logging.Formatter):
                 val = getattr(record, key)
                 if val is not None:
                     payload[key] = _redact_value(key, val)
+        for key, val in record.__dict__.items():
+            if key in _STANDARD_LOG_RECORD_ATTRS or key in payload or key.startswith("_"):
+                continue
+            if val is not None:
+                payload[key] = _redact_value(key, val)
         extra_dict = getattr(record, "obs_extra", None)
         if isinstance(extra_dict, dict):
             for k, v in extra_dict.items():
@@ -145,7 +164,7 @@ def resolve_log_format() -> str:
     if raw in ("json", "text"):
         return raw
     app_env = (os.getenv("APP_ENV") or "").strip().lower()
-    if app_env == "production":
+    if app_env in ("production", "prod"):
         return "json"
     return "text"
 

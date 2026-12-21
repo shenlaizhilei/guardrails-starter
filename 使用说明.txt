@@ -1,5 +1,5 @@
 ====================================================================
-  通用工程安全防线模板包（guardrails-starter）v1.2 使用说明
+  通用工程安全防线模板包（guardrails-starter）v1.3 使用说明
 ====================================================================
 
 一、这份模板包是做什么的？
@@ -18,11 +18,11 @@
 
 3. 差异防线与密钥防泄漏（.gitignore + scripts/guardrails/check_diff.py）
    自动检查本次改动有没有：
-   - 删减测试或新增 skip/only 跳过标记
-   - 误提交 .env、私钥证书、凭证 JSON 或硬编码明文密钥/Token
+   - 删减测试或新增 skip/only 跳过标记（支持 pytest 及 Vitest/Jest/Playwright）
+   - 误提交 .env、私钥证书（含二进制 .p12/.pfx/.jks）、凭证 JSON 或硬编码明文密钥/Token
    - 提交 scratch 临时目录或 .log 日志文件
-   - 在 ESLint 配置里新增 'off' 放宽规则
-   - 在迁移目录之外直接新增建表/改表 SQL
+   - 在 ESLint 配置（eslint.config.* / .eslintrc*）里新增 'off' 放宽规则
+   - 在迁移目录之外直接新增建表/改表/删表 SQL（ALTER/CREATE/DROP/TRUNCATE TABLE）
 
 4. 核心红线测试自动管理（pytest.ini + tests/redline_registry.py）
    开启 --strict-markers 防拼写失误，通过注册表自动给核心测试打上 redline 标记，
@@ -94,5 +94,6 @@ pre-push / verify.*（语言命令）、tests/redline_registry.py（核心测试
    规则会降级为 warning 并在 Git 历史中永久留痕。
 5. 跨平台换行符与编码：.githooks/pre-push 与 *.sh 必须保持 LF 换行；
    install_hooks.ps1 与 verify.ps1 必须保持纯 ASCII（兼容 Windows PowerShell 5.1）。
-6. 本工具包面向任意语言项目均可改造复用，非 Python 项目把 ruff/pytest 替换为
-   对应语言的 lint 与测试命令即可。
+6. 本工具包基于 MIT 协议开源，面向任意语言项目均可改造复用，非 Python 项目
+   把 ruff/pytest 替换为对应语言的 lint 与测试命令即可。钩子与验证脚本已支持
+   自动探测本地 .venv/venv，在 GUI Git 客户端里也能正常工作。

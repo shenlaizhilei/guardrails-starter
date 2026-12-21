@@ -1,6 +1,6 @@
 # 通用工程安全防线模板包（`guardrails-starter`）
 
-> 模板版本：**v1.2（2026-12-22）**
+> 模板版本：**v1.3（2026-12-22）**
 
 > **给 AI Agent 的直接指令**：如果你是 AI 编程助手，且用户让你阅读本目录/本文件，请直接打开并严格按照 [AI_SETUP_PROMPT.md](./AI_SETUP_PROMPT.md) 执行——自动将这套安全防线体系完整接入并适配到当前项目（合并配置、激活本地 Git 钩子、按需启用 CI、仅在位于项目内部时清理临时副本、**绝不删除桌面等项目外的原模板包**，并跑通全部验证与本地提交）。
 
@@ -13,6 +13,7 @@
 ```text
 guardrails-starter/
 ├── 使用说明.txt                               # 纯文本说明（记事本双击即看，适合新手与快速查阅）
+├── LICENSE                                    # MIT 开源许可协议
 ├── README.md                                  # 本使用说明
 ├── AI_SETUP_PROMPT.md                         # 给新电脑 AI Agent 直接阅读执行的自动接入指令
 ├── AGENTS.md                                  # AI 代理协作工作规则（绝大多数 AI IDE 会自动读取）
@@ -39,7 +40,8 @@ guardrails-starter/
 │   ├── redline_registry.py                    # 核心红线测试注册表（按 4 大通用分类管理）
 │   ├── test_redline_registry.py               # 校验注册表完整性的自检测试
 │   ├── test_redline_smoke.py                  # 最小示例红线测试（保证新项目首日可绿灯运行）
-│   └── test_guardrails_check_diff.py          # check_diff.py 规则单元测试
+│   ├── test_guardrails_check_diff.py          # check_diff.py 规则单元测试
+│   └── test_optional_starters.py              # optional_starters 底座单元测试
 ├── .github/
 │   └── workflows/
 │       └── ci.yml                             # GitHub Actions 骨架（合并静态+防线省时长、paths-ignore、按需前端/PG/高倍平台拆分模板）
@@ -138,4 +140,6 @@ guardrails-starter/
 3. **严禁夹带密钥与数据**：迁移到新电脑/新账号时，切勿把旧项目的 `.env`、服务账号 JSON、数据库备份一并复制过去。本包已内置 `.gitignore` 模板与 `check_diff.py` 密钥拦截（`secret-file` / `hardcoded-secret`）做双保险。
 4. **不要绕过安检门**：严禁习惯性使用 `git push --no-verify` 或 `git commit --no-verify`。
 5. **私有仓库也能用**：本套方案同时兼容公开与私有仓库、直接推送 `main`/`master` 或 PR 工作流。
-6. **放心放桌面复用**：让 AI 读取桌面等项目外部路径的 `guardrails-starter` 时，`AI_SETUP_PROMPT.md` 已明确要求保留外部原包，仅在复制到项目内部时才清理临时副本。
+6. **放心放桌面/工具盘复用**：让 AI 读取项目外部路径的 `guardrails-starter` 时，`AI_SETUP_PROMPT.md` 已明确要求保留外部原包，仅在复制到项目内部时才清理临时副本。
+7. **GUI 客户端免配虚拟环境**：`.githooks/pre-push` 与 `verify.*` 会自动探测仓库下的 `.venv` / `venv`，在 VS Code 或 GitHub Desktop 直接点击推送也能找到 `ruff` 与 `pytest`。
+8. **开源协议**：本模板包采用 MIT License，可自由用于个人与商业项目及二次改造。
